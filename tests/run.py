@@ -42,16 +42,24 @@ WAIT_FOR_LIVE = """
 import sys, time
 from aquaguard.verify_w5 import api
 
-deadline = time.monotonic() + 380
+full_window = "--full-ten-minute" in sys.argv[1:]
+deadline = time.monotonic() + (1300 if full_window else 380)
 while time.monotonic() < deadline:
     live = api("live")
     if live["run_id"]:
         start = int(live["run_id"].split("-")[1])
-        if live["event_second"] >= start + 300:
+        # Use the next UTC bucket so its start follows simulator startup.
+        complete_window_end = (start // 600 + 2) * 600
+        if full_window and live["event_second"] >= complete_window_end:
+            print(live["run_id"])
+            break
+        if not full_window and live["event_second"] >= start + 300:
             print(f'{live["run_id"]}: live event time reached the five-minute mark')
             break
     time.sleep(4)
 else:
+    if full_window:
+        sys.exit("Live telemetry did not complete a ten-minute UTC window")
     sys.exit("Live telemetry did not reach five minutes of event time")
 """
 
@@ -79,7 +87,7 @@ def unit():
     step("Unit tests", command, [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-v"], env=env)
 
 
-def integration():
+def integration(full_ten_minute=False):
     project = "aquaguard-test-" + uuid4().hex[:12]
     directory = ROOT / "runtime" / "tests" / project
     directory.mkdir(parents=True)
@@ -126,6 +134,14 @@ def integration():
             raise RuntimeError(f"Warehouse fingerprint changed after retry: {before} -> {after}")
         print(f"Unchanged warehouse SHA-256 {after}", flush=True)
 
+    def verify_full_window(run_id):
+        report = compose("run", "--rm", "--no-deps", "checkpoint", "--run-id", run_id,
+                         "--full-ten-minute", capture=True)
+        print(report.strip(), flush=True)
+        observed = json.loads(report)["live"]["ten_minute_window_observed_seconds"]
+        if observed != 600:
+            raise RuntimeError(f"Expected 600 observed seconds in the full window, got {observed}")
+
     print(f"Test project: {project}\nTest configuration: {directory}", flush=True)
     config = json.loads(compose("--profile", "verify", "config", "--format", "json", capture=True))
     scoped = [*config["volumes"].values(), *config["networks"].values()]
@@ -152,6 +168,11 @@ def integration():
              "--backfill-run", SHORT_RUN)
         step("W5 availability, quality, warehouse and alert replay", compose, "exec", "-T", "airflow",
              "python", "-m", "aquaguard.verify_w5")
+        if full_ten_minute:
+            run_id = step("Wait for a complete ten-minute UTC window", compose, "exec", "-T",
+                          "airflow", "python", "-c", WAIT_FOR_LIVE, "--full-ten-minute",
+                          timeout=1315, capture=True).strip()
+            step("Verify all 600 seconds in the Spark window", verify_full_window, run_id)
     finally:
         step("Stop test services and retain test volumes", compose, "stop")
 
@@ -159,9 +180,16 @@ def integration():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("suite", choices=("unit", "integration"))
+    parser.add_argument("--full-ten-minute", action="store_true",
+                        help="verify a complete ten-minute UTC window during integration")
     args = parser.parse_args()
+    if args.full_ten_minute and args.suite != "integration":
+        parser.error("--full-ten-minute requires the integration suite")
     try:
-        (unit if args.suite == "unit" else integration)()
+        if args.suite == "unit":
+            unit()
+        else:
+            integration(full_ten_minute=args.full_ten_minute)
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         print(f"[FAIL] {args.suite}: {error}", file=sys.stderr)
         return 1
