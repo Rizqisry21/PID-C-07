@@ -14,11 +14,11 @@ Proyek kelompok penutup mata kuliah PID. Selama 10 minggu Anda telah mempelajari
 
 | No  | Topik                                                  | Varian A              | Varian B              |
 | --- | ------------------------------------------------------ | --------------------- | --------------------- |
-| 1   | [Smart Building Energy](../TOPIK-1.md)                    | Gedung perkantoran    | Rumah sakit           |
+| 1   | Smart Building Energy                    | Gedung perkantoran    | Rumah sakit           |
 | 2   | [Industrial Predictive Maintenance](../TOPIK-2.md)        | Lini produksi CNC     | Stasiun pompa air     |
-| 3   | [Smart Greenhouse / Precision Agriculture](../TOPIK-3.md) | Greenhouse hidroponik | Irigasi lahan terbuka |
-| 4   | [Fleet Telematics](../TOPIK-4.md)                         | Bus kota              | Truk logistik         |
-| 5   | [Data Center / Network Telemetry](../TOPIK-5.md)          | Rak server            | Jaringan kampus       |
+| 3   | Smart Greenhouse / Precision Agriculture | Greenhouse hidroponik | Irigasi lahan terbuka |
+| 4   | Fleet Telematics                         | Bus kota              | Truk logistik         |
+| 5   | Data Center / Network Telemetry          | Rak server            | Jaringan kampus       |
 
 ## Pemetaan Kelompok
 
