@@ -1,0 +1,207 @@
+{% macro icon(name) -%}
+{% set paths = {
+  'drop': 'M12 2C9 6 5 10.4 5 14.5a7 7 0 0 0 14 0C19 10.4 15 6 12 2Z M8.4 15.8a3.9 3.9 0 0 0 3.7 2.4',
+  'grid': 'M3.5 3.5h6v6h-6z M14.5 3.5h6v6h-6z M3.5 14.5h6v6h-6z M14.5 14.5h6v6h-6z',
+  'pump': 'M3 10h4v7H3z M7 11h3l2-3h6l3 4v5H7 M15 8V4m-3 0h6m-5 9h4M10 17v3m9-3v3',
+  'bell': 'M18 8a6 6 0 0 0-12 0c0 7-2 7-2 9h16c0-2-2-2-2-9m-8 12a2 2 0 0 0 4 0',
+  'trend': 'M4 4v16h16M8 15l4-5 3 2 5-6m-4 0h4v4',
+  'layers': 'm12 3 9 5-9 5-9-5z M3 12l9 5 9-5M3 16l9 5 9-5',
+  'menu': 'M4 6h16M4 12h16M4 18h16',
+  'refresh': 'M20 11a8 8 0 1 0-2.3 6M20 4v7h-7',
+  'arrow': 'M4 12h15m-6-6 6 6-6 6',
+  'check': 'm5 12 4 4L19 6',
+  'warning': 'M12 3 2.5 19h19zM12 9v4m0 3h.01'
+} %}
+<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ paths[name] }}"/></svg>
+{%- endmacro %}
+{% macro table(id, columns, title, classes='', focus_label='') -%}
+<div class="table-scroll{% if focus_label %} wide-table{% endif %}"{% if focus_label %} tabindex="0" role="region" aria-label="{{ focus_label }}"{% endif %}>
+  <table class="{{ classes }}" aria-labelledby="{{ title }}">
+    <thead><tr>{% for label, numeric in columns %}
+      {% set parts = label.split(' · ', 1) %}
+      <th scope="col"{% if numeric %} class="numeric"{% endif %}>{{ parts[0] }}{% if parts|length > 1 %}<small class="column-unit">{{ parts[1] }}</small>{% endif %}</th>
+    {% endfor %}</tr></thead>
+    <tbody id="{{ id }}"><tr><td class="empty" colspan="{{ columns|length }}">Loading data…</td></tr></tbody>
+  </table>
+</div>
+{%- endmacro %}
+{% macro pump_options() -%}
+{% for pump in pumps %}<option value="{{ pump }}">{{ pump }}</option>{% endfor %}
+{%- endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AquaGuard · Station overview</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='control.css') }}">
+  <script src="{{ url_for('static', filename='control.js') }}" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <template id="alarm-warning">{{ icon('warning') }}</template>
+  <template id="alarm-cleared">{{ icon('check') }}</template>
+  <aside class="sidebar" aria-label="AquaGuard navigation">
+    <div class="brand-row">
+      <a class="brand" href="#overview">
+        <span class="brand-mark">{{ icon('drop') }}</span>
+        <span><strong>AquaGuard</strong><small>{{ station }} · Pump station</small></span>
+      </a>
+      <button id="nav-toggle" class="icon-button nav-toggle" type="button" aria-label="Toggle navigation"
+              aria-controls="navigation" aria-expanded="false">{{ icon('menu') }}</button>
+    </div>
+    <div class="nav-section" id="navigation">
+      <p class="nav-label">Monitoring</p>
+      <nav aria-label="Monitoring">
+        <a href="#overview" data-view="overview" aria-current="page">{{ icon('grid') }} Station overview</a>
+        <a href="#pumps" data-view="pumps">{{ icon('pump') }} Pump monitoring</a>
+        <a href="#alerts" data-view="alerts">{{ icon('bell') }} Alerts &amp; events</a>
+        <a href="#history" data-view="history">{{ icon('trend') }} Historical analysis</a>
+        <a href="#quality" data-view="quality">{{ icon('layers') }} Data quality</a>
+      </nav>
+    </div>
+    <div class="source-status" id="source-status" data-state="waiting">
+      <span class="dot"></span>
+      <div><strong id="connection" role="status">Connecting</strong><small id="source-detail">Spark telemetry</small></div>
+    </div>
+  </aside>
+
+  <main id="main" tabindex="-1" data-station="{{ station }}" data-pumps="{{ pumps|join(',') }}">
+    <span id="chart-keyboard" class="sr-only">Use left and right arrow keys to inspect readings. Press Escape to close the tooltip.</span>
+    <header class="page-head">
+      <div>
+        <p class="context">Monitoring <span aria-hidden="true">/</span> {{ station }}</p>
+        <h1 id="page-title" tabindex="-1">Station overview</h1>
+      </div>
+      <div class="page-controls">
+        <label id="history-control" class="dataset-control" hidden>
+          <span>Warehouse dataset</span><select id="history-run" aria-label="Warehouse dataset" disabled></select>
+        </label>
+        <span id="event-time" class="event-time">Waiting for telemetry</span>
+        <button id="refresh" class="button refresh" type="button">{{ icon('refresh') }}<span>Refresh</span></button>
+      </div>
+    </header>
+    <div id="page-notice" class="notice" role="status" hidden></div>
+
+    <section id="overview" class="workspace-grid" aria-label="Station overview">
+      <div class="overview-rail">
+        <article class="panel station-panel">
+          <header class="panel-head"><h2>Station condition</h2><span class="muted"><strong>{{ pumps|length }}</strong> pumps</span></header>
+          <div class="station-reading">
+            <div><span>Latest station flow</span><strong id="station-flow">—</strong></div>
+            <small id="flow-coverage">Awaiting flowmeter readings</small>
+          </div>
+          <div class="station-state">
+            <div class="status-meter" id="status-meter" aria-hidden="true"></div>
+            <ul id="status-breakdown" class="status-breakdown" aria-label="Pump status counts"><li>Waiting for telemetry</li></ul>
+          </div>
+          <dl class="station-facts">
+            <div><dt>Last-day availability</dt><dd id="station-availability">—</dd><small id="availability-date">Awaiting warehouse data</small></div>
+            <div><dt>Active alerts</dt><dd id="active-alerts">—</dd><small id="alert-foot">Awaiting alarm data</small></div>
+          </dl>
+        </article>
+        <article class="panel recent-panel">
+          <header class="panel-head"><h2>Recent alerts</h2><a class="text-link" href="#alerts">View alerts {{ icon('arrow') }}</a></header>
+          <ul id="recent-alerts" class="alarm-list"><li class="empty">Loading alerts…</li></ul>
+        </article>
+      </div>
+      <div class="overview-main">
+        <article class="panel overview-trend">
+          <header class="panel-head">
+            <div><h2 id="overview-trend-title">Station flow trend</h2><p id="overview-trend-description">One-minute means</p></div>
+            <div class="panel-controls">
+              <label id="overview-pump-control" class="sr-label" hidden><span class="sr-only">Chart pump</span>
+                <select id="overview-pump">{{ pump_options() }}</select>
+              </label>
+              <div class="segments" role="group" aria-label="Trend metric">
+                <button type="button" data-trend="flow" aria-pressed="true">Flow</button>
+                <button type="button" data-trend="current" aria-pressed="false">Current</button>
+              </div>
+            </div>
+          </header>
+          <div class="trend-lead"><strong id="overview-mean">—</strong><span id="overview-mean-label">Latest 1 min mean</span></div>
+          <div class="plot"><canvas id="overview-chart" role="img" aria-label="Telemetry trend"></canvas></div>
+          <div class="panel-foot legend" id="overview-legend"></div>
+        </article>
+        <article class="panel overview-telemetry">
+          <header class="panel-head"><h2 id="overview-pumps-title">Pump telemetry</h2><a class="text-link" href="#pumps">Monitor pumps {{ icon('arrow') }}</a></header>
+          {{ table('overview-pumps', [('Pump', false), ('Status', false), ('Flow · m³/h', true), ('Suction · bar', true), ('Current · A', true), ('Discharge · bar', true), ('Motor · °C', true)], 'overview-pumps-title', 'overview-table', 'Station pump telemetry') }}
+        </article>
+      </div>
+    </section>
+
+    <section id="pumps" class="workspace-grid" aria-label="Pump monitoring" hidden>
+      <article class="panel span-12">
+        <header class="panel-head"><h2 id="pump-telemetry-title">Pump telemetry</h2><span class="muted pump-scroll-hint">Scroll for more</span></header>
+        {{ table('pump-rows', [('Pump', false), ('Status', false), ('Suction · bar', true), ('Discharge · bar', true), ('Flow · m³/h', true), ('Current · A', true), ('Motor · °C', true), ('Age · s', true)], 'pump-telemetry-title', 'pump-table', 'Detailed pump telemetry') }}
+      </article>
+        <article class="panel span-7">
+          <header class="panel-head">
+            <div><h2>Motor current</h2><p>One-minute mean and peak</p></div>
+            <label class="inline-control">Pump <select id="trend-pump">{{ pump_options() }}</select></label>
+          </header>
+          <div class="plot"><canvas id="current-chart" role="img" aria-label="Motor current trend"></canvas></div>
+          <div class="panel-foot legend" id="current-legend"></div>
+        </article>
+        <article class="panel span-5 pump-window-panel">
+          <header class="panel-head"><h2 id="pump-window-title">10-minute window</h2></header>
+          <dl class="window-values">
+            <div><dt>Mean current</dt><dd id="window-mean">—</dd></div>
+            <div><dt>Peak current</dt><dd id="window-peak">—</dd></div>
+          </dl>
+          <div class="window-coverage">
+            <p><strong>Coverage</strong><span id="window-coverage">—</span></p>
+            <progress id="window-meter" aria-label="Valid seconds in ten-minute window" max="600" value="0" hidden></progress>
+          </div>
+        </article>
+    </section>
+
+    <section id="alerts" class="workspace-grid" aria-label="Alerts and events" hidden>
+        <article class="panel span-7">
+          <header class="panel-head">
+            <div><h2 id="live-alerts-title">Current run</h2><p id="live-alert-summary">Loading alerts…</p></div>
+            <label class="inline-control">Status <select id="alert-filter">
+              <option value="all">All states</option><option value="active">Active</option><option value="cleared">Cleared</option>
+            </select></label>
+          </header>
+          <ol id="live-alarms" class="alarm-list full-timeline" aria-labelledby="live-alerts-title"><li class="empty">Loading alerts…</li></ol>
+        </article>
+        <article class="panel span-5">
+          <header class="panel-head"><h2 id="history-alerts-title">Historical alerts</h2></header>
+          <ol id="history-alarms" class="alarm-list full-timeline" aria-labelledby="history-alerts-title"><li class="empty">Loading alerts…</li></ol>
+        </article>
+    </section>
+
+    <section id="history" class="workspace-grid" aria-label="Historical analysis" hidden>
+        <article class="panel span-8">
+          <header class="panel-head">
+            <div><h2>Daily availability</h2><p>Run time ÷ eligible time</p></div>
+            <label class="inline-control">Pump <select id="history-pump"><option value="">All pumps</option>{{ pump_options() }}</select></label>
+          </header>
+          <div class="plot"><canvas id="availability-chart" role="img" aria-label="Daily availability by pump"></canvas></div>
+          <div class="panel-foot legend" id="history-legend"></div>
+        </article>
+        <article class="panel span-4">
+          <header class="panel-head"><h2 id="ranking-title">Downtime &amp; alerts</h2></header>
+          {{ table('ranking', [('Pump', false), ('Unplanned · min', true), ('Alerts', true)], 'ranking-title', 'ranking-table') }}
+        </article>
+      <article class="panel span-12">
+        <header class="panel-head"><h2 id="coverage-title">Daily coverage</h2><span class="muted" id="history-period"></span></header>
+        {{ table('days', [('Date · UTC', false), ('Pump', false), ('Availability', true), ('Observed', true)], 'coverage-title', 'coverage-table') }}
+      </article>
+    </section>
+
+    <section id="quality" class="workspace-grid" aria-label="Data quality" hidden>
+        <article class="panel span-7">
+          <header class="panel-head"><h2 id="quality-title">Warehouse quality audit</h2></header>
+          {{ table('quality-rows', [('Issue', false), ('Injected', true), ('Detected', true), ('Matched', true)], 'quality-title') }}
+          <div class="panel-foot" id="quality-coverage"></div>
+        </article>
+        <article class="panel span-5">
+          <header class="panel-head"><h2 id="live-quality-title">Current run flags</h2></header>
+          <ul id="live-quality" class="quality-list" aria-labelledby="live-quality-title"><li class="empty">Loading flags…</li></ul>
+        </article>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,26 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+/debug.log
+/runtime/
+/.vscode/
+# These two baseline captures match the Phase 3.5 history images byte-for-byte.
+/docs/dashboard-review/phase-36-before-history-1440.png
+/docs/dashboard-review/phase-36-before-history-390.png
+
+# Local data and generated state
+/volumes/
+/data/
+venv/
+*.log
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite*-wal
+*.sqlite*-shm

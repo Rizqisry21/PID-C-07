@@ -1,0 +1,305 @@
+name: aquaguard
+
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "2"
+
+x-kafka-image: &kafka-image apache/kafka:3.9.1@sha256:4ceccc577f03f51f6af8dbfda55194d0d892f4fa7913ffbded567ce3895622ed
+x-reader-environment: &reader-environment
+  MYSQL_HOST: mysql
+  MYSQL_USER: aquaguard_reader
+  MYSQL_PASSWORD: ${MYSQL_READER_PASSWORD:-aquaguard-reader-local}
+
+x-worker: &worker
+  image: aquaguard-worker:w3
+  restart: unless-stopped
+  logging: *logs
+  mem_limit: 128m
+
+services:
+  mqtt:
+    image: eclipse-mosquitto:2.0.22@sha256:81a6193ae693942a3231cd3ac52875b02b7e3a19da671b2fb4b55cc874c5b279
+    restart: unless-stopped
+    logging: *logs
+    mem_limit: 64m
+    volumes:
+      - ./deploy/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqtt-data:/mosquitto/data
+    healthcheck:
+      test: [CMD, mosquitto_pub, -q, "1", -t, aquaguard/health, -n]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+  kafka:
+    image: *kafka-image
+    restart: unless-stopped
+    logging: *logs
+    mem_limit: 768m
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_OFFSETS_TOPIC_NUM_PARTITIONS: 3
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx384m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: [CMD-SHELL, "KAFKA_HEAP_OPTS='-Xms32m -Xmx96m' /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 4
+      start_period: 20s
+      start_interval: 3s
+
+  kafka-init:
+    image: *kafka-image
+    logging: *logs
+    mem_limit: 256m
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_HEAP_OPTS: -Xms32m -Xmx128m
+    entrypoint: [/opt/kafka/bin/kafka-topics.sh]
+    command:
+      - --bootstrap-server
+      - kafka:9092
+      - --create
+      - --if-not-exists
+      - --topic
+      - aquaguard.telemetry.v1
+      - --partitions
+      - "3"
+      - --replication-factor
+      - "1"
+      - --config
+      - message.timestamp.type=LogAppendTime
+      - --config
+      - retention.ms=14400000
+      - --config
+      - segment.ms=900000
+      - --config
+      - segment.bytes=16777216
+
+  mongo:
+    image: mongo:8.0.16@sha256:4b58ebcb1dc7a7b4e84cd8ce9098d48764ae4478876898ff9551acf2ac4a6a6d
+    restart: unless-stopped
+    logging: *logs
+    mem_limit: 640m
+    command: [--wiredTigerCacheSizeGB, "0.25", --quiet]
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: [CMD, mongosh, --quiet, --eval, "quit(db.adminCommand({ping: 1}).ok === 1 ? 0 : 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_interval: 3s
+      start_period: 15s
+
+  mysql:
+    image: mysql:8.4.7@sha256:0426ec38c7a10aa45ba383887df7878f74ee70e2fd589c7b69207f3577901903
+    restart: unless-stopped
+    logging: *logs
+    mem_limit: 640m
+    command: [--innodb-buffer-pool-size=128M, --max-connections=25, --skip-log-bin]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-aquaguard-root-local}
+      MYSQL_DATABASE: aquaguard_dw
+      MYSQL_USER: aquaguard
+      MYSQL_PASSWORD: ${MYSQL_ETL_PASSWORD:-aquaguard-etl-local}
+      MYSQL_READER_PASSWORD: ${MYSQL_READER_PASSWORD:-aquaguard-reader-local}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./deploy/mysql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_READER_PASSWORD" mysql --protocol=tcp -h127.0.0.1 -uaquaguard_reader -sNe "SELECT COUNT(*) FROM aquaguard_master.pump"']
+      interval: 10s
+      timeout: 5s
+      start_period: 40s
+      start_interval: 4s
+      retries: 6
+
+  bridge:
+    <<: *worker
+    build:
+      context: .
+      target: worker
+    pull_policy: build
+    entrypoint: [python, -m, aquaguard.bridge]
+    depends_on:
+      mqtt:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, test, -f, /tmp/bridge.ready]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+  raw-writer:
+    <<: *worker
+    pull_policy: never
+    entrypoint: [python, -m, aquaguard.raw_writer]
+    depends_on:
+      mongo:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      bridge:
+        condition: service_started
+    healthcheck:
+      test: [CMD, python, -c, "import os,time; assert time.time() - os.stat('/tmp/raw-writer.ready').st_mtime < 20"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+  spark:
+    image: aquaguard-spark:w3
+    build:
+      context: .
+      target: streaming
+    pull_policy: build
+    restart: unless-stopped
+    logging: *logs
+    mem_limit: 1536m
+    cpus: 2
+    environment:
+      <<: *reader-environment
+      LIVE_LATENESS_SECONDS: ${LIVE_LATENESS_SECONDS:-10}
+      SPARK_LOCAL_IP: 127.0.0.1
+    entrypoint: [/opt/spark/bin/spark-submit, --master, "local[2]", --driver-memory, 768m, /app/aquaguard/streaming.py]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      mysql:
+        condition: service_healthy
+    volumes:
+      - stream-data:/state
+    healthcheck:
+      test: [CMD, python3, -c, "import os,time; assert time.time() - os.stat('/tmp/spark.ready').st_mtime < 60"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 90s
+      start_interval: 5s
+
+  simulator:
+    <<: *worker
+    pull_policy: never
+    entrypoint: [python, -m, aquaguard.simulator]
+    environment:
+      SIM_SEED: ${SIM_SEED:-42}
+      SIM_SCENARIO: ${SIM_SCENARIO:-}
+      SIM_MISSING_RATE: ${SIM_MISSING_RATE:-0.004}
+      SIM_DUPLICATE_RATE: ${SIM_DUPLICATE_RATE:-0.004}
+      SIM_SPIKE_RATE: ${SIM_SPIKE_RATE:-0.004}
+      SIM_LATE_RATE: ${SIM_LATE_RATE:-0.006}
+      SIM_STUCK_RATE: ${SIM_STUCK_RATE:-0}
+    depends_on:
+      bridge:
+        condition: service_healthy
+    volumes:
+      - simulator-data:/sim-data
+    healthcheck:
+      test: [CMD, python, -c, "import os,time; assert time.time() - os.stat('/tmp/simulator.ready').st_mtime < 10"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+  checkpoint:
+    profiles: [verify]
+    image: aquaguard-worker:w3
+    pull_policy: never
+    mem_limit: 192m
+    entrypoint: [python, -m, aquaguard.checkpoint]
+    environment:
+      LIVE_LATENESS_SECONDS: ${LIVE_LATENESS_SECONDS:-10}
+    volumes:
+      - stream-data:/state
+
+  airflow:
+    image: aquaguard-airflow:w5
+    build:
+      context: .
+      target: scheduler
+    pull_policy: build
+    restart: unless-stopped
+    logging: *logs
+    mem_limit: 1024m
+    cpus: 2
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_USER: aquaguard
+      MYSQL_PASSWORD: ${MYSQL_ETL_PASSWORD:-aquaguard-etl-local}
+      LIVE_LATENESS_SECONDS: ${LIVE_LATENESS_SECONDS:-10}
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////data/airflow.db
+      AIRFLOW__LOGGING__BASE_LOG_FOLDER: /data/logs
+    command: [bash, -c, 'airflow db migrate && exec airflow scheduler']
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+    volumes:
+      - airflow-data:/data
+      - simulator-data:/sim-data:ro
+    healthcheck:
+      test: [CMD, python, -m, aquaguard.airflow_health]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 4
+
+  dashboard:
+    image: aquaguard-dashboard:w5
+    build:
+      context: .
+      target: dashboard
+    pull_policy: build
+    restart: unless-stopped
+    logging: *logs
+    mem_limit: 128m
+    environment: *reader-environment
+    entrypoint: [waitress-serve, "--listen=0.0.0.0:8088", "--threads=4", "aquaguard.dashboard:app"]
+    ports: ["127.0.0.1:${DASHBOARD_PORT:-8088}:8088"]
+    volumes:
+      - stream-data:/state
+    depends_on:
+      mysql:
+        condition: service_healthy
+      spark:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -c, 'import urllib.request; urllib.request.urlopen("http://localhost:8088/health",timeout=3).close()']
+      interval: 10s
+      timeout: 5s
+      retries: 4
+
+volumes:
+  mqtt-data:
+  kafka-data:
+  mongo-data:
+  stream-data:
+  simulator-data:
+  mysql-data:
+  airflow-data:
