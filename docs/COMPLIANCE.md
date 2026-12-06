@@ -4,7 +4,7 @@
 
 **NO-GO untuk pengumpulan resmi.** Bukti teknis lokal mendukung stack dan signature. Video, tiga refleksi, riwayat Git AquaGuard, akses dosen, dan persetujuan visual masih terbuka.
 
-Ketentuan BRONE memperjelas cara pengumpulan. Satu anggota mengirim tepat satu URL repositori GitHub kelompok melalui **Online text**. Repositori harus public atau private dengan akses dosen. Semua berkas wajib berada dalam repositori. Bobot dan ketentuan keterlambatan konsisten dengan rubrik lokal. Panduan menjalankan proyek berada di bagian atas README, diikuti teks tugas awal. [BRONE](BRONE.txt) · [README tugas awal](../README.md#proyek-akhir-pengolahan-dan-integrasi-data) · [RUBRIK](../RUBRIK.md) · [Topik 2B](../TOPIK-2.md#varian-b--stasiun-pompa-air)
+Ketentuan BRONE memperjelas cara pengumpulan. Satu anggota mengirim tepat satu URL repositori GitHub kelompok melalui **Online text**. Repositori harus public atau private dengan akses dosen. Semua berkas wajib berada dalam repositori. Bobot dan ketentuan keterlambatan konsisten dengan rubrik lokal. Panduan menjalankan proyek berada di README. Brief tugas awal tersedia di folder docs. [BRONE](BRONE.txt) · [Brief tugas awal](README-TUGAS.md) · [RUBRIK](../RUBRIK.md) · [Topik 2B](../TOPIK-2.md#varian-b--stasiun-pompa-air)
 
 **PASS** menandai bukti lokal, **PARTIAL** bukti yang masih terbatas, **FAIL** persyaratan yang belum terpenuhi, **UNVERIFIED** pemeriksaan yang belum dapat dibuktikan, dan **MANUAL** tindakan atau penilaian manusia. Bukti uji sebelumnya dirujuk sebagai W3, W5, 3.6, W6, atau Phase 5 sesuai bagian di [tracker](PROGRESS.md).
 

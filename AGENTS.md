@@ -1,6 +1,6 @@
 # AquaGuard
 
-- Requirements and grading for Topik 2 Varian B come from the [latest BRONE brief](docs/BRONE.txt), [course README section](README.md#proyek-akhir-pengolahan-dan-integrasi-data), [RUBRIK.md](RUBRIK.md), and the Varian B and shared acceptance sections of [TOPIK-2.md](TOPIK-2.md).
+- Requirements and grading for Topik 2 Varian B come from the [latest BRONE brief](docs/BRONE.txt), [original course brief](docs/README-TUGAS.md), [RUBRIK.md](RUBRIK.md), and the Varian B and shared acceptance sections of [TOPIK-2.md](TOPIK-2.md).
 - Before starting or resuming a phase, read [docs/PROGRESS.md](docs/PROGRESS.md) for the review gate, outstanding acceptance checks, and observed results. Update it after each phase with the commands run, their results, and the next action. Update this file when operating conventions change.
 - For Compose, simulator configuration, or checkpoint validation, follow the commands in [docs/W3.md](docs/W3.md).
 - For historical backfill, Airflow, warehouse, or dashboard validation, follow [docs/W5.md](docs/W5.md).

@@ -1,19 +1,30 @@
-# AquaGuard
+# AquaGuard | PID-C-07
 
-Simulasi pemantauan lima pompa distribusi air untuk PID Topik 2 Varian B. Dashboard memakai telemetri Spark dan riwayat dari warehouse MySQL.
+**Proyek Akhir Pengolahan dan Integrasi Data · Kelompok 7 · Topik 2B — Industrial Predictive Maintenance (Stasiun Pompa Air)**
 
-Bagian atas ini berisi panduan menjalankan AquaGuard. Instruksi penyerahan terbaru tersedia pada [salinan BRONE](docs/BRONE.txt). [README tugas awal](#proyek-akhir-pengolahan-dan-integrasi-data) tetap tersedia di bawah, bersama [rubrik](RUBRIK.md) dan [spesifikasi Topik 2](TOPIK-2.md#varian-b--stasiun-pompa-air).
+AquaGuard memantau lima pompa distribusi air menggunakan 20 perangkat simulasi Python. Setiap perangkat mengirim sekitar satu sampel per detik. Dashboard Flask menampilkan kondisi pompa secara real-time, alarm *dry-run* dan kavitasi, serta riwayat *availability* harian per pompa.
 
-## Mulai dari folder bersih
+## Alur data
 
-Jalankan Docker Engine dalam mode Linux containers dan gunakan Docker Compose. Build pertama memerlukan akses registry, PyPI, dan Maven Central. Setelah build, layanan berjalan dalam jaringan Compose lokal.
+- **Real-time** — Simulator Python mengirim telemetri JSON ke Mosquitto (MQTT). Bridge meneruskannya ke Kafka. Spark Structured Streaming menghitung agregat 1 dan 10 menit serta mendeteksi alarm. Dashboard membaca hasil live dari SQLite.
+- **Historis** — Consumer Kafka menyimpan pesan mentah di MongoDB. Simulator juga mengisi MongoDB dengan tujuh hari data backfill. Airflow mengorkestrasi ETL Pandas, memeriksa kualitas data, dan memuat star schema MySQL dengan referensi perangkat dan ambang dari master data. Dashboard membaca riwayat dari warehouse.
+- **Kualitas data** — Simulator menyisipkan nilai hilang, duplikat, nilai di luar rentang, pengiriman terlambat, dan pembacaan sensor yang macet. Jumlah injeksi, hasil deteksi, dan penanganannya tersedia di [laporan teknis](laporan.md#kualitas-pengiriman).
+
+## Persyaratan
+
+Jalankan Docker Engine (misalnya Docker Desktop) dalam mode Linux containers dan gunakan Docker Compose. Build pertama memerlukan akses ke registry, PyPI, dan Maven Central. Setelah build, layanan berjalan dalam jaringan Compose lokal.
+
+## Jalankan dari nol
+
+Buka PowerShell di folder yang berisi [docker-compose.yml](docker-compose.yml), lalu jalankan perintah berikut. Untuk instalasi pertama, baris pertama menyalin contoh konfigurasi jika `.env` belum ada.
 
 ```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up -d --build --wait
 docker compose ps --all
 ```
 
-Buka [dashboard AquaGuard](http://127.0.0.1:8088/). Tampilan awal memerlukan beberapa batch Spark. Kafka init selesai dengan kode 0. Layanan lain seharusnya berstatus healthy. Port dashboard dapat diubah melalui `DASHBOARD_PORT`. Contoh konfigurasi lokal tersedia di [.env.example](.env.example). Terapkan perubahan kredensial MySQL sebelum volume baru diinisialisasi.
+Buka [dashboard AquaGuard](http://127.0.0.1:8088/). Tampilan awal memerlukan beberapa batch Spark. Kafka init selesai dengan kode 0. Layanan lain seharusnya berstatus healthy. Port dashboard dapat diubah melalui `DASHBOARD_PORT`. Contoh konfigurasi lokal tersedia di [.env.example](.env.example). Jika perlu mengubah kredensial MySQL, edit `.env` sebelum menjalankan Compose pertama kali. Simpan `.env` hanya di komputer lokal.
 
 ## Siapkan riwayat tujuh hari
 
@@ -66,129 +77,21 @@ Suite memeriksa window 1 dan 10 menit dengan data yang telah tersedia. Gunakan o
 | Port dashboard sudah dipakai | Pilih port loopback lain dengan `DASHBOARD_PORT`. |
 | Build gagal saat ekstraksi image | Cek ruang disk Docker Desktop. Image inti perlu beberapa GiB pada build pertama. |
 
-Gunakan `docker compose stop` untuk menghentikan layanan dan menyimpan data. Pertahankan SQLite dan checkpoint Spark dalam volume bernama yang sama saat melanjutkan live.
+## Hentikan layanan
 
----
-
-# Proyek Akhir Pengolahan dan Integrasi Data
-
-Proyek kelompok penutup mata kuliah PID. Selama 10 minggu Anda telah mempelajari MySQL, MongoDB, ETL-Pandas, data quality, data warehouse, Airflow, batch dan stream processing, Kafka, IoT-Kafka, dan Spark. Proyek ini menggabungkan **seluruh materi tersebut** menjadi satu _pipeline_ data _end-to-end_ untuk sistem siber-fisik.
-
-## Ketentuan Umum
-
-- Kelompok terdiri dari **3–4 mahasiswa**.
-- Terdapat **5 topik**, masing-masing dengan **Varian A dan Varian B**. Setiap kelompok mengerjakan satu varian sesuai pemetaan dosen.
-- Semua data berasal dari **simulator Python buatan kelompok sendiri**. Tidak memakai perangkat keras fisik.
-- Seluruh sistem berjalan **lokal dengan Docker Compose** tanpa layanan cloud berbayar dan harus dapat dijalankan ulang di komputer dosen.
-- Dua kelompok pada topik yang sama mengerjakan varian berbeda dan **wajib membangun simulator serta kode masing-masing**.
-
-## Daftar Topik
-
-| No  | Topik                                                  | Varian A              | Varian B              |
-| --- | ------------------------------------------------------ | --------------------- | --------------------- |
-| 1   | [Smart Building Energy](TOPIK-1.md)                    | Gedung perkantoran    | Rumah sakit           |
-| 2   | [Industrial Predictive Maintenance](TOPIK-2.md)        | Lini produksi CNC     | Stasiun pompa air     |
-| 3   | [Smart Greenhouse / Precision Agriculture](TOPIK-3.md) | Greenhouse hidroponik | Irigasi lahan terbuka |
-| 4   | [Fleet Telematics](TOPIK-4.md)                         | Bus kota              | Truk logistik         |
-| 5   | [Data Center / Network Telemetry](TOPIK-5.md)          | Rak server            | Jaringan kampus       |
-
-## Pemetaan Kelompok
-
-Diisi oleh dosen.
-
-| Topik                                 | Varian A   | Varian B   |
-| ------------------------------------- | ---------- | ---------- |
-| 1 — Smart Building Energy             | PID-C-\_\_ | PID-C-\_\_ |
-| 2 — Industrial Predictive Maintenance | PID-C-\_\_ | PID-C-\_\_ |
-| 3 — Smart Greenhouse / Agriculture    | PID-C-\_\_ | PID-C-\_\_ |
-| 4 — Fleet Telematics                  | PID-C-\_\_ | PID-C-\_\_ |
-| 5 — Data Center / Network Telemetry   | PID-C-\_\_ | PID-C-\_\_ |
-
-## Core Stack (Wajib untuk Semua Topik)
-
-```text
-Simulator Python ──MQTT──▶ Bridge ──▶ Kafka ──▶ Spark Structured Streaming ──▶ Alert + agregat real-time
-                                         │                                          │
-                                         ▼                                          ▼
-                                   MongoDB (raw)                              Dashboard
-                                         │                                 (Grafana / Flask)
-                                         ▼                                          ▲
-  MySQL (master data) ──▶ Airflow DAG: ETL Pandas + data quality ──▶ Data warehouse (star schema)
+```powershell
+docker compose stop
 ```
 
-| Komponen          | Ketentuan                                                             | Modul rujukan                    |
-| ----------------- | --------------------------------------------------------------------- | -------------------------------- |
-| Simulator         | Python, publish JSON ke MQTT, menyisipkan data kotor                  | `iot-kafka/`                     |
-| Ingestion         | MQTT → Kafka (bridge)                                                 | `iot-kafka/`, `stream/`          |
-| Stream processing | Spark Structured Streaming: agregasi _windowed_ dan alert real-time   | `spark/`, `batch-stream/`        |
-| Raw storage       | MongoDB menyimpan pesan mentah                                        | `mongo/`                         |
-| Master data       | MySQL menyimpan data referensi (perangkat, lokasi, ambang batas)      | `Mysql/`                         |
-| Batch ETL         | Pandas dengan pemeriksaan dan penanganan data quality                 | `ETL-Pandas/`, `data-quality/`   |
-| Orkestrasi        | Airflow DAG terjadwal untuk ETL dan pemuatan warehouse                | `airflow/`                       |
-| Data warehouse    | Star schema (minimal 1 tabel fakta, 3 dimensi), PostgreSQL atau MySQL | `Load-data ke warehouse/`        |
-| Dashboard         | Grafana atau Flask, menampilkan tampilan real-time **dan** historis   | `iot-kafka/`, `spark/`, `steam/` |
+Perintah ini mempertahankan volume data, termasuk SQLite dan checkpoint Spark, agar layanan dapat dilanjutkan.
 
-## Skala Minimum
+## Dokumen proyek
 
-- Minimal **20 perangkat simulasi**.
-- Laju sekitar **1 pesan per detik per perangkat**.
-- Minimal **7 hari data historis** hasil _backfill_ untuk warehouse dan DAG.
-- Minimal **3 jenis data kotor** yang disisipkan simulator secara sengaja dan terkontrol (persentase dapat diatur), dipilih dari:
-  - nilai hilang (_missing_/`null`)
-  - pesan duplikat
-  - nilai di luar rentang fisik (_out-of-range_)
-  - pesan terlambat atau tidak berurutan (_late/out-of-order_)
-  - format tidak konsisten (satuan, huruf besar-kecil, format waktu)
-
-Pipeline wajib **mendeteksi, melaporkan, dan menangani** setiap jenis data kotor tersebut. Laporan harus menyebutkan berapa yang disisipkan dan berapa yang tertangkap.
-
-## Tantangan Signature
-
-Setiap varian memiliki satu **tantangan signature** khas domain (lihat berkas topik). Tantangan ini dikerjakan dengan metode **berbasis aturan atau statistik** (ambang batas, z-score, rata-rata bergerak, tren linear). Model machine learning bersifat **opsional sebagai bonus**.
-
-## Milestone
-
-Setiap milestone diperiksa dengan daftar _pass/fail_.
-
-| Minggu | Milestone    | Item yang diperiksa                                                                                                                                          |
-| ------ | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| W1     | Proposal     | 1. Diagram arsitektur · 2. Daftar perangkat dan skema pesan · 3. Pembagian peran · 4. Varian yang dikerjakan                                                 |
-| W3     | Checkpoint 1 | 1. Simulator publish ke MQTT → Kafka · 2. Spark streaming menghasilkan agregat _windowed_ · 3. Data mentah masuk MongoDB                                     |
-| W5     | Checkpoint 2 | 1. Airflow DAG menjalankan ETL dengan data quality · 2. Warehouse star schema terisi · 3. Dashboard real-time dan historis · 4. Tantangan signature berjalan |
-| W6     | Final        | 1. Demo penuh · 2. Laporan · 3. Slide dan video demo · 4. Refleksi individu                                                                                  |
-
-## Pembagian Peran (Disarankan)
-
-| Peran                        | Tanggung jawab utama                               |
-| ---------------------------- | -------------------------------------------------- |
-| Ingestion & Streaming        | Simulator, MQTT, Kafka, Spark Structured Streaming |
-| Storage & Warehouse          | MongoDB, MySQL, desain dan pemuatan star schema    |
-| Orchestration & Data Quality | Airflow DAG, ETL Pandas, pemeriksaan data quality  |
-| Dashboard & Integration      | Dashboard, Docker Compose, integrasi end-to-end    |
-
-Untuk kelompok 3 orang, dua peran boleh digabung. Peran bersifat saran, tetapi **setiap anggota wajib memiliki minimal satu komponen** yang terlihat dari riwayat commit Git.
-
-## Berkas yang Dikumpulkan
-
-```text
-PID-C-XX/
-├── docker-compose.yml       # sistem berjalan dengan `docker compose up`
-├── README.md                # langkah menjalankan dari nol
-├── laporan.md               # arsitektur, skema, temuan data quality, analisis
-├── slides.pdf
-├── video-demo.(mp4|link)    # maksimal 5 menit, cadangan bila demo langsung gagal
-├── refleksi/                # satu berkas per anggota: NIM_Nama.md
-└── src/ ...                 # simulator, bridge, spark, dags, dashboard, sql
-```
-
-`laporan.md` minimal memuat: diagram arsitektur, skema pesan, star schema, ringkasan data quality (disisipkan vs. tertangkap), hasil tantangan signature, tiga temuan berbasis data, dan pernyataan penggunaan AI.
-
-Jangan mengumpulkan volume database, virtual environment, atau kata sandi pribadi. Gunakan `.env.example` untuk kredensial.
-
-## Kebijakan AI Generatif
-
-AI generatif **boleh digunakan dengan pengungkapan**. Cantumkan di `laporan.md` bagian mana yang dibantu AI dan alat apa yang dipakai. Setiap anggota harus mampu menjelaskan komponen miliknya saat sesi tanya jawab; ketidakmampuan menjelaskan memengaruhi nilai kontribusi individu.
-
-## Penilaian
-
-Lihat [RUBRIK.md](RUBRIK.md).
+| Dokumen | Isi |
+| --- | --- |
+| [Laporan teknis](laporan.md) | Arsitektur, telemetri, star schema, hasil kualitas data, signature, dan pengungkapan AI |
+| [Kontrak telemetri](src/contracts/telemetry-v1.schema.json) | Skema pesan JSON yang digunakan simulator dan pipeline |
+| [Slide](slides.pdf) dan [panduan demo](docs/DEMO.md) | Materi presentasi dan langkah demonstrasi |
+| [Refleksi](refleksi/) | Folder refleksi individu |
+| [Spesifikasi Topik 2B](TOPIK-2.md#varian-b--stasiun-pompa-air) | Ruang lingkup dan kriteria stasiun pompa air |
+| [Ketentuan BRONE](docs/BRONE.txt), [brief awal](docs/README-TUGAS.md), dan [rubrik](RUBRIK.md) | Rujukan persyaratan dan penilaian mata kuliah |
