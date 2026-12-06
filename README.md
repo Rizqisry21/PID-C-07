@@ -46,13 +46,14 @@ Untuk W3, tunggu satu menit UTC lengkap dan waktu untuk pengiriman terlambat. Ta
 ```powershell
 py -3.12 tests/run.py unit
 py -3.12 tests/run.py integration
+py -3.12 tests/run.py integration --full-ten-minute
 ```
 
 Di Linux atau macOS dengan Python 3.11+, gunakan `python3` sebagai pengganti `py -3.12`. Mode `unit` memakai pustaka standar Python untuk menguji kontrak, simulator, kualitas field, dan signature. Mode `integration` memakai Docker Compose lokal untuk menjalankan verifier W3/W5, backfill 20–26 Nov 2026 UTC, DAG Airflow, serta pembandingan checksum sebelum dan sesudah retry partisi warehouse.
 
 Integrasi memakai project, image aplikasi, jaringan, dan volume uji tersendiri. Dashboard hanya diakses dari dalam jaringan uji. Siapkan ruang untuk image dan volume ekstra. Suite menunggu sedikitnya lima menit event time live, lalu menghentikan layanan uji dan menyimpan volume untuk inspeksi. Direktori konfigurasi uji dicetak di terminal dan diabaikan Git. Jaga host tetap aktif selama pengujian. Pada verifier W5, skenario live lima menit perlu berlangsung dalam satu tanggal UTC.
 
-Suite memeriksa window 1 dan 10 menit dengan data yang telah tersedia. Gunakan opsi W3 `--full-ten-minute` di atas untuk memeriksa satu window tertutup 600 detik. Hasil uji tercatat di [catatan audit](docs/PROGRESS.md#bukti-phase-5--27-nov-2026).
+Suite standar memeriksa window 1 dan 10 menit dengan data yang telah tersedia. Mode `integration --full-ten-minute` juga menunggu satu window UTC 10 menit yang utuh setelah startup dan memverifikasi 600 detik terhadap arsip MongoDB. Bergantung pada waktu mulai, penutupan window pertama dapat memerlukan sekitar 20 menit sejak simulator aktif, ditambah waktu pemrosesan Spark. Hasil suite standar tercatat di [catatan audit](docs/PROGRESS.md#bukti-phase-5--27-nov-2026).
 
 ## Pemecahan masalah
 

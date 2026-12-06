@@ -220,9 +220,9 @@ def live(sim, start, run_id, seconds, manifest):
     try:
         if not connected.wait(10):
             raise TimeoutError("MQTT connection was not accepted")
-        base = time.monotonic() + start - time.time()
         for elapsed, deliveries in sim.ticks(start, run_id, seconds):
-            time.sleep(max(0, base + elapsed - time.monotonic()))
+            # Keep tick scheduling aligned with the UTC clock used by event timestamps.
+            time.sleep(max(0, start + elapsed - time.time()))
             publications = []
             for delivery in deliveries:
                 record = delivery.record

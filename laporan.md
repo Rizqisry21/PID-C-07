@@ -103,6 +103,6 @@ Tujuh tes unit lulus pada Python 3.12 dan 3.14. Integrasi mencocokkan 20 payload
 - Jalur live mengutamakan ketepatan waktu. Batch dapat mengembalikan sebagian sampel yang telat untuk jalur live. Episode stuck dengan bukti pasangan yang kurang tetap ambigu.
 - Arsip packed menyimpan setiap payload, waktu tiba simulasi, dan tag kualitas. Query per pengiriman historis perlu mendekompresi chunk jam. Konfirmasi dosen diperlukan bila penilaian mensyaratkan satu dokumen MongoDB untuk setiap pengiriman historis.
 - Deploy lokal di Docker Desktop Linux/amd64 sudah diuji dengan volume baru dan pemulihan proses. Replikasi di komputer dosen dan akses GitHub perlu diperiksa saat penyerahan.
-- OpenAI Codex membantu analisis persyaratan, implementasi simulator dan pipeline, ETL, aturan deteksi, dashboard, QA, suite pengujian otomatis, serta penyusunan dokumentasi dan slide. Nama, kontribusi, refleksi, dan penjelasan individu diisi anggota berdasarkan pekerjaan yang dapat dibuktikan.
+- OpenAI Codex membantu analisis persyaratan, implementasi simulator dan pipeline, ETL, aturan deteksi, dashboard, QA, suite pengujian otomatis, diagnosis keterlambatan event-time live terhadap waktu MQTT/Kafka, serta penyusunan dokumentasi dan slide. Nama, kontribusi, refleksi, dan penjelasan individu diisi anggota berdasarkan pekerjaan yang dapat dibuktikan.
 
 Perintah, hasil integrasi, dan jejak rubrik tersedia di [catatan audit](docs/PROGRESS.md). Rekaman mengikuti [naskah demo](docs/DEMO.md).
